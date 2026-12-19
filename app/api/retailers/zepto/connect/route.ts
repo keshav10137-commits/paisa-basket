@@ -30,10 +30,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = (await request.json().catch(() => ({}))) as { next?: string };
+    const body = (await request.json().catch(() => ({}))) as {
+      next?: string;
+      mode?: string;
+    };
     const nextPath = typeof body.next === "string" && body.next.startsWith("/") ? body.next : "/zepto";
+    const assistedLocalhost = body.mode === "assisted_localhost";
 
-    const redirectUri = resolveRedirectUri(request.nextUrl.origin);
+    const redirectUri = assistedLocalhost
+      ? "http://localhost/callback"
+      : resolveRedirectUri(request.nextUrl.origin);
     const metadata = await discoverZeptoOAuthMetadata();
     const { clientId, clientSecret } = await resolveOrRegisterClientId(redirectUri, metadata);
 
@@ -63,6 +69,8 @@ export async function POST(request: NextRequest) {
     return noStoreJson({
       authorizeUrl,
       redirectUri,
+      assistedLocalhost,
+      state,
       allowlisted: isRedirectUriDocumented(redirectUri),
       allowlistNotice: getAllowlistNotice(redirectUri),
     });

@@ -91,6 +91,11 @@ export default function ZeptoView({
   const [orders, setOrders] = useState<RetailerOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
 
+  // Assisted official PKCE flow when Zepto rejects production redirect URI
+  const [assistedAuthorizeUrl, setAssistedAuthorizeUrl] = useState<string | null>(null);
+  const [assistedCallbackUrl, setAssistedCallbackUrl] = useState("");
+  const [completingAssisted, setCompletingAssisted] = useState(false);
+
   const refreshStatus = useCallback(async () => {
     const res = await fetch("/api/retailers/zepto/status", { cache: "no-store" });
     if (res.ok) {
@@ -173,13 +178,64 @@ export default function ZeptoView({
         authorizeUrl?: string;
         error?: { code: string; message: string };
       };
-      if (!res.ok || !data.authorizeUrl) {
-        throw new Error(data.error?.message ?? "Could not initiate Zepto OAuth login.");
+      if (res.ok && data.authorizeUrl) {
+        window.location.href = data.authorizeUrl;
+        return;
       }
-      window.location.href = data.authorizeUrl;
+
+      if (data.error?.code === "REDIRECT_URI_NOT_ALLOWLISTED") {
+        const assistedRes = await fetch("/api/retailers/zepto/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ next: "/zepto", mode: "assisted_localhost" }),
+        });
+        const assistedData = (await assistedRes.json()) as {
+          authorizeUrl?: string;
+          error?: { code: string; message: string };
+        };
+        if (assistedRes.ok && assistedData.authorizeUrl) {
+          setAssistedAuthorizeUrl(assistedData.authorizeUrl);
+          setNotice(
+            "Zepto's OAuth server requires its allowlisted http://localhost/callback URI until ZEPTO_OAUTH_CLIENT_ID is whitelisted for paisabasket.vercel.app. Complete the 2-step official Zepto PKCE login below.",
+          );
+          setConnecting(false);
+          return;
+        }
+      }
+
+      throw new Error(data.error?.message ?? "Could not initiate Zepto OAuth login.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Zepto connection failed.");
       setConnecting(false);
+    }
+  }
+
+  async function handleCompleteAssistedCallback(e: FormEvent) {
+    e.preventDefault();
+    if (!assistedCallbackUrl.trim()) return;
+    setCompletingAssisted(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/retailers/zepto/callback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callbackUrl: assistedCallbackUrl.trim() }),
+      });
+      const data = (await res.json()) as {
+        connected?: boolean;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.connected) {
+        throw new Error(data.error?.message ?? "Could not complete Zepto OAuth callback.");
+      }
+      setAssistedAuthorizeUrl(null);
+      setAssistedCallbackUrl("");
+      setNotice("Zepto account connected via official OAuth 2.1 + PKCE.");
+      await refreshStatus();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to complete Zepto connection.");
+    } finally {
+      setCompletingAssisted(false);
     }
   }
 
@@ -421,6 +477,56 @@ export default function ZeptoView({
                 <strong>Setup incomplete:</strong>{" "}
                 {!status.migrationApplied && "Apply Supabase migration 20261213000000_zepto_mcp_integration.sql. "}
                 {!status.encryptionConfigured && "Set server-side ZEPTO_TOKEN_ENCRYPTION_KEY in your environment."}
+              </div>
+            )}
+
+            {assistedAuthorizeUrl && !status.connected && (
+              <div
+                className="info-box"
+                data-testid="zepto-assisted-pkce"
+                style={{ marginTop: "16px", textAlign: "left" }}
+              >
+                <strong>2-Step Official Zepto OAuth (PKCE via Allowlisted Localhost Callback)</strong>
+                <p style={{ marginTop: "6px" }}>
+                  1. Open Zepto&apos;s official login page, sign in with your Zepto mobile + OTP, and authorize access.
+                </p>
+                <a
+                  href={assistedAuthorizeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="primary-button"
+                  style={{ display: "inline-flex", marginTop: "8px", marginBottom: "12px" }}
+                >
+                  Open Official Zepto Login ↗
+                </a>
+                <p style={{ marginTop: "4px" }}>
+                  2. After Zepto redirects to <code>http://localhost/callback?code=...&amp;state=...</code>, copy that full URL from your browser address bar and paste it below:
+                </p>
+                <form
+                  onSubmit={handleCompleteAssistedCallback}
+                  style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}
+                >
+                  <input
+                    type="url"
+                    required
+                    placeholder="http://localhost/callback?code=...&state=..."
+                    value={assistedCallbackUrl}
+                    onChange={(e) => setAssistedCallbackUrl(e.target.value)}
+                    style={{
+                      flex: "1 1 280px",
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      border: "1px solid var(--line)",
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={completingAssisted || !assistedCallbackUrl.trim()}
+                  >
+                    {completingAssisted ? "Connecting…" : "Complete Zepto Connection"}
+                  </button>
+                </form>
               </div>
             )}
 

@@ -81,6 +81,7 @@ vi.mock("../../../../lib/supabase/auth", () => ({
 import { encryptSecret } from "../../../../lib/retailers/zepto/crypto";
 import { GET as getStatus } from "./status/route";
 import { POST as postConnect } from "./connect/route";
+import { POST as postCallback } from "./callback/route";
 import { POST as postDisconnect } from "./disconnect/route";
 import { GET as getSearch } from "./search/route";
 import { POST as postOrders } from "./orders/route";
@@ -215,5 +216,31 @@ describe("Zepto MCP API routes security, OAuth, and idempotency", () => {
     expect(dupRes.status).toBe(409);
     const dupJson = await dupRes.json();
     expect(dupJson.error.code).toBe("DUPLICATE_ORDER");
+  });
+
+  it("supports assisted_localhost OAuth mode using Zepto allowlisted http://localhost/callback and validates callback POST", async () => {
+    const res = await postConnect(
+      new NextRequest("https://paisabasket.vercel.app/api/retailers/zepto/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ next: "/zepto", mode: "assisted_localhost" }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.assistedLocalhost).toBe(true);
+    expect(json.redirectUri).toBe("http://localhost/callback");
+    expect(json.authorizeUrl).toContain("redirect_uri=http%3A%2F%2Flocalhost%2Fcallback");
+
+    const badCallback = await postCallback(
+      new NextRequest("https://paisabasket.vercel.app/api/retailers/zepto/callback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ callbackUrl: "not-a-valid-url" }),
+      }),
+    );
+    expect(badCallback.status).toBe(400);
+    const badJson = await badCallback.json();
+    expect(badJson.error.code).toBe("AUTH_FAILED");
   });
 });
