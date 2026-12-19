@@ -93,6 +93,7 @@ export default function ZeptoView({
 
   // Assisted official PKCE flow when Zepto rejects production redirect URI
   const [assistedAuthorizeUrl, setAssistedAuthorizeUrl] = useState<string | null>(null);
+  const [assistedState, setAssistedState] = useState<string | null>(null);
   const [assistedCallbackUrl, setAssistedCallbackUrl] = useState("");
   const [completingAssisted, setCompletingAssisted] = useState(false);
 
@@ -191,10 +192,12 @@ export default function ZeptoView({
         });
         const assistedData = (await assistedRes.json()) as {
           authorizeUrl?: string;
+          state?: string;
           error?: { code: string; message: string };
         };
         if (assistedRes.ok && assistedData.authorizeUrl) {
           setAssistedAuthorizeUrl(assistedData.authorizeUrl);
+          setAssistedState(assistedData.state ?? null);
           setNotice(
             "Zepto's OAuth server requires its allowlisted http://localhost/callback URI until ZEPTO_OAUTH_CLIENT_ID is whitelisted for paisabasket.vercel.app. Complete the 2-step official Zepto PKCE login below.",
           );
@@ -216,10 +219,14 @@ export default function ZeptoView({
     setCompletingAssisted(true);
     setErrorMsg(null);
     try {
+      const raw = assistedCallbackUrl.trim();
+      const payload = raw.includes("://") || raw.includes("code=")
+        ? { callbackUrl: raw.includes("://") ? raw : `http://localhost/callback?${raw.replace(/^\?/, "")}`, state: assistedState }
+        : { code: raw, state: assistedState };
       const res = await fetch("/api/retailers/zepto/callback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ callbackUrl: assistedCallbackUrl.trim() }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as {
         connected?: boolean;
@@ -229,6 +236,7 @@ export default function ZeptoView({
         throw new Error(data.error?.message ?? "Could not complete Zepto OAuth callback.");
       }
       setAssistedAuthorizeUrl(null);
+      setAssistedState(null);
       setAssistedCallbackUrl("");
       setNotice("Zepto account connected via official OAuth 2.1 + PKCE.");
       await refreshStatus();
@@ -500,16 +508,16 @@ export default function ZeptoView({
                   Open Official Zepto Login ↗
                 </a>
                 <p style={{ marginTop: "4px" }}>
-                  2. After Zepto redirects to <code>http://localhost/callback?code=...&amp;state=...</code>, copy that full URL from your browser address bar and paste it below:
+                  2. <strong>Expected browser message:</strong> After Zepto approves your login, the new tab will show <em>&ldquo;This site can&apos;t be reached / localhost refused to connect (ERR_CONNECTION_REFUSED)&rdquo;</em> — that means Zepto login succeeded! Copy the full URL (<code>http://localhost/callback?code=...&amp;state=...</code>) from that tab&apos;s address bar and paste it below:
                 </p>
                 <form
                   onSubmit={handleCompleteAssistedCallback}
                   style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}
                 >
                   <input
-                    type="url"
+                    type="text"
                     required
-                    placeholder="http://localhost/callback?code=...&state=..."
+                    placeholder="Paste http://localhost/callback?code=...&state=... (or code)"
                     value={assistedCallbackUrl}
                     onChange={(e) => setAssistedCallbackUrl(e.target.value)}
                     style={{
