@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
 import type { Product } from "@/lib/types";
 import {
@@ -55,6 +56,7 @@ export function BarcodeScannerModal({
   onClose,
   onProductScanned,
 }: BarcodeScannerModalProps) {
+  const tScan = useTranslations("scanner");
   const [activeTab, setActiveTab] = useState<ScanTab>("camera");
   const [cameraLoading, setCameraLoading] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -296,9 +298,9 @@ export function BarcodeScannerModal({
           <div className="barcode-modal-title-group">
             <span className="barcode-scanner-icon" aria-hidden="true">📷</span>
             <div>
-              <h3 id="barcode-scanner-title">Product Barcode Scanner</h3>
+              <h3 id="barcode-scanner-title">{tScan("title")}</h3>
               <p className="barcode-modal-subtitle">
-                Scan grocery pack barcodes to instantly add items to your comparison basket
+                {tScan("subtitle")}
               </p>
             </div>
           </div>
@@ -324,7 +326,7 @@ export function BarcodeScannerModal({
             className={`barcode-tab ${activeTab === "camera" ? "active" : ""}`}
             onClick={() => setActiveTab("camera")}
           >
-            📸 Live Camera
+            {tScan("tabCamera")}
           </button>
           <button
             type="button"
@@ -333,7 +335,7 @@ export function BarcodeScannerModal({
             className={`barcode-tab ${activeTab === "photo" ? "active" : ""}`}
             onClick={() => setActiveTab("photo")}
           >
-            📁 Upload Photo
+            {tScan("tabPhoto")}
           </button>
           <button
             type="button"
@@ -342,7 +344,7 @@ export function BarcodeScannerModal({
             className={`barcode-tab ${activeTab === "manual" ? "active" : ""}`}
             onClick={() => setActiveTab("manual")}
           >
-            ⚡ Sample & Type Code
+            {tScan("tabManual")}
           </button>
         </div>
 
@@ -475,14 +477,14 @@ export function BarcodeScannerModal({
               </div>
 
               <div className="camera-help-bar">
-                <span>💡 Center barcode within the frame. Works on FMCG groceries (EAN-13, UPC).</span>
+                <span>{tScan("cameraHelp")}</span>
                 {hasCameraSupport && !cameraError && (
                   <button
                     type="button"
                     className="restart-camera-btn"
                     onClick={() => void startCameraScanner()}
                   >
-                    🔄 Restart Camera
+                    {tScan("restartCamera")}
                   </button>
                 )}
               </div>
@@ -495,12 +497,12 @@ export function BarcodeScannerModal({
               <div id="paisa-barcode-file-reader" style={{ display: "none" }} />
               <div className="upload-dropzone">
                 <span style={{ fontSize: "42px" }} aria-hidden="true">🖼️</span>
-                <h4>Upload or snap a barcode picture</h4>
+                <h4>{tScan("uploadTitle")}</h4>
                 <p className="muted" style={{ fontSize: "13px" }}>
-                  Take a picture with your phone camera or select a screenshot/photo of the product barcode.
+                  {tScan("uploadSubtitle")}
                 </p>
                 <label className="upload-file-button">
-                  Choose Photo
+                  {tScan("choosePhoto")}
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif"
@@ -581,7 +583,7 @@ export function BarcodeScannerModal({
         {/* Modal Footer */}
         <div className="barcode-modal-footer">
           <span className="footer-tip">
-            Scanned products are added with honest package sizing and price comparison across all 50+ stores.
+            {tScan("footerTip")}
           </span>
           <button
             type="button"
@@ -592,7 +594,7 @@ export function BarcodeScannerModal({
               onClose();
             }}
           >
-            Done & View Basket
+            {tScan("doneButton")}
           </button>
         </div>
       </motion.div>

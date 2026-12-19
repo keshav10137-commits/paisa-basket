@@ -5,6 +5,11 @@ import { guardApiAbuse } from "../security/bot-guard";
 import { shouldEnforceHttpsRedirect } from "../security/deployment";
 import { getClientIp } from "../security/http-guards";
 import { logTrafficAnomaly } from "../security/security-logger";
+import {
+  detectBrowserLocale,
+  isSupportedLocale,
+  LOCALE_COOKIE_NAME,
+} from "../../i18n/config";
 
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -36,7 +41,21 @@ export async function updateSession(request: NextRequest) {
     if (!guard.ok) return guard.response;
   }
 
-  if (!hasSupabaseConfig()) return NextResponse.next({ request });
+  const applyLocaleCookie = (res: NextResponse) => {
+    const existing = request.cookies.get(LOCALE_COOKIE_NAME)?.value;
+    if (!existing || !isSupportedLocale(existing)) {
+      const detected = detectBrowserLocale(request.headers.get("accept-language"));
+      res.cookies.set(LOCALE_COOKIE_NAME, detected, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+      });
+    }
+    return res;
+  };
+
+  if (!hasSupabaseConfig()) return applyLocaleCookie(NextResponse.next({ request }));
   let response = NextResponse.next({ request });
   const { url, key } = supabaseConfig();
   const supabase = createServerClient(url, key, {
@@ -57,5 +76,5 @@ export async function updateSession(request: NextRequest) {
   // A verified JWT also refreshes the cookie when needed.
   await supabase.auth.getClaims();
   response.headers.set("Cache-Control", "private, no-store");
-  return response;
+  return applyLocaleCookie(response);
 }

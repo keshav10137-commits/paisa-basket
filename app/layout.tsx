@@ -1,10 +1,66 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import {
+  Noto_Sans,
+  Noto_Sans_Bengali,
+  Noto_Sans_Devanagari,
+  Noto_Sans_Kannada,
+  Noto_Sans_Malayalam,
+  Noto_Sans_Tamil,
+  Noto_Sans_Telugu,
+} from "next/font/google";
+import { getLocaleDirection } from "../i18n/config";
 import { Chatbot } from "./components/chatbot";
 import { MotionProvider, PageTransition } from "./components/motion-primitives";
 import { AnalyticsPrivacyControl, PostHogAnalyticsProvider } from "./components/posthog-provider";
+import { SiteHeader } from "./components/site-header";
 import "./globals.css";
+
+const notoSans = Noto_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-sans",
+  display: "swap",
+});
+const notoDevanagari = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-devanagari",
+  display: "swap",
+});
+const notoTelugu = Noto_Sans_Telugu({
+  subsets: ["telugu"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-telugu",
+  display: "swap",
+});
+const notoTamil = Noto_Sans_Tamil({
+  subsets: ["tamil"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-tamil",
+  display: "swap",
+});
+const notoKannada = Noto_Sans_Kannada({
+  subsets: ["kannada"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-kannada",
+  display: "swap",
+});
+const notoMalayalam = Noto_Sans_Malayalam({
+  subsets: ["malayalam"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-malayalam",
+  display: "swap",
+});
+const notoBengali = Noto_Sans_Bengali({
+  subsets: ["bengali"],
+  weight: ["400", "500", "700"],
+  variable: "--font-noto-bengali",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "PaisaBasket | Compare the whole basket",
@@ -16,27 +72,41 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0d6e4e" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const locale = await getLocale();
+  const messages = await getMessages();
+  const tCommon = await getTranslations("common");
+  const dir = getLocaleDirection(locale);
+  const fontVars = [
+    notoSans.variable,
+    notoDevanagari.variable,
+    notoTelugu.variable,
+    notoTamil.variable,
+    notoKannada.variable,
+    notoMalayalam.variable,
+    notoBengali.variable,
+  ].join(" ");
+
   return (
-    <html lang="en">
+    <html lang={locale} dir={dir} className={fontVars}>
       <body>
-        <MotionProvider>
-          <PostHogAnalyticsProvider>
-            <a className="skip-link" href="#main-content">Skip to content</a>
-            <div className="site-header-wrap">
-              <header className="site-header">
-                <Link href="/" className="brand" aria-label="PaisaBasket home"><span className="brand-mark">₹</span> PaisaBasket</Link>
-                <nav aria-label="Main navigation"><Link href="/zepto" style={{ color: "var(--savings)", fontWeight: 700 }}>⚡ Zepto Live</Link><Link href="/cart">🛒 Cart</Link><Link href="/orders">Orders</Link><Link href="/savings">Smart savings</Link><Link href="/alerts">Safety alerts</Link><Link href="/live">Shop sessions</Link><Link href="/#basket">Build a basket <span aria-hidden="true">↗</span></Link><Link href="/?scan=true" style={{ color: "var(--blue)", fontWeight: 700 }}>📷 Scan barcode</Link><Link href="/dashboard">My baskets</Link><Link href="/merchant">Merchant</Link></nav>
-              </header>
-            </div>
-            <PageTransition>{children}</PageTransition>
-            <Chatbot />
-            <footer className="site-footer">PaisaBasket · Live data Bengaluru · Online payment active (Paytm &amp; UPI). <Link href="/install">Install on your phone</Link> · <AnalyticsPrivacyControl /></footer>
-          </PostHogAnalyticsProvider>
-        </MotionProvider>
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <MotionProvider>
+            <PostHogAnalyticsProvider>
+              <a className="skip-link" href="#main-content">
+                {tCommon("skipToContent")}
+              </a>
+              <SiteHeader />
+              <PageTransition>{children}</PageTransition>
+              <Chatbot />
+              <footer className="site-footer">
+                {tCommon("footerLine")} <Link href="/install">{tCommon("installLink")}</Link> ·{" "}
+                <AnalyticsPrivacyControl />
+              </footer>
+            </PostHogAnalyticsProvider>
+          </MotionProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
 }
-
-

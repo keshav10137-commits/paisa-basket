@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
 import type { Shop, UserLocation } from "../../lib/types";
 import { BENGALURU_USER_LOCATION } from "../../lib/location";
@@ -17,6 +18,8 @@ export function StoreMapView({
   userLocation = BENGALURU_USER_LOCATION,
   defaultExpanded = true,
 }: StoreMapViewProps) {
+  const tHome = useTranslations("home");
+  const tMap = useTranslations("map");
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [filter, setFilter] = useState<"all" | "nearby" | "quick">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -41,9 +44,9 @@ export function StoreMapView({
     <section className="store-map-section" aria-label="Bengaluru Store Mapping and Coverage">
       <div className="store-map-heading">
         <div>
-          <h3>🗺️ Bengaluru Store Mapping & Proximity Engine</h3>
+          <h3>🗺️ {tHome("mapHeading")}</h3>
           <p>
-            Pinned location: <strong>{userLocation.name}</strong> ({userLocation.area}) · Sample Bengaluru locations
+            {tMap("pinnedLocation")}: <strong>{userLocation.name}</strong> ({userLocation.area})
           </p>
         </div>
         <button
@@ -51,7 +54,7 @@ export function StoreMapView({
           onClick={() => setIsExpanded(!isExpanded)}
           aria-expanded={isExpanded}
         >
-          {isExpanded ? "▲ Hide Map" : "▼ Show Map & Coverage"}
+          {isExpanded ? `▲ ${tHome("hideMap")}` : `▼ ${tHome("showMap")}`}
         </button>
       </div>
 
@@ -80,26 +83,26 @@ export function StoreMapView({
                   className={`store-coverage-tab ${filter === "all" ? "active" : ""}`}
                   onClick={() => setFilter("all")}
                 >
-                  All Mapped Stores ({shops.length})
+                  {tMap("allStores")} ({shops.length})
                 </button>
                 <button
                   className={`store-coverage-tab ${filter === "nearby" ? "active" : ""}`}
                   onClick={() => setFilter("nearby")}
                 >
-                  Nearby (&lt; 3 km)
+                  {tMap("nearby")}
                 </button>
                 <button
                   className={`store-coverage-tab ${filter === "quick" ? "active" : ""}`}
                   onClick={() => setFilter("quick")}
                 >
-                  Quick Delivery (⚡ &lt; 20 min)
+                  {tMap("quickDelivery")}
                 </button>
               </div>
 
               <div style={{ minWidth: 200, flex: "0 1 240px" }}>
                 <input
                   type="text"
-                  placeholder="Search area (e.g. MG Road, Indiranagar)..."
+                  placeholder={tMap("searchPlaceholder")}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   style={{
@@ -126,12 +129,12 @@ export function StoreMapView({
                   <div className="store-pills-row" style={{ marginTop: 6 }}>
                     {shop.distanceKm !== undefined && (
                       <span className="distance-pill">
-                        📍 {shop.distanceKm} km away
+                        📍 {shop.distanceKm} {tMap("kmAway")}
                       </span>
                     )}
                     {shop.deliveryEtaMin !== undefined && (
                       <span className="eta-pill">
-                        ⚡ ~{shop.deliveryEtaMin} mins
+                        ⚡ ~{shop.deliveryEtaMin} {tMap("mins")}
                       </span>
                     )}
                   </div>
@@ -150,16 +153,16 @@ export function StoreMapView({
                       className="store-map-link"
                       title="Open directions in Google Maps"
                     >
-                      🧭 Directions ↗
+                      🧭 {tMap("directions")} ↗
                     </a>
                   )}
                   {shop.phone && (
                     <a href={`tel:${shop.phone}`} className="store-map-link">
-                      📞 Call
+                      📞 {tMap("call")}
                     </a>
                   )}
                   <a href={`/merchant`} className="store-map-link">
-                    🧾 Bills
+                    🧾 {tMap("bills")}
                   </a>
                 </div>
               </div>

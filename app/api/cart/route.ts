@@ -9,6 +9,7 @@ import {
   updateCartItemQuantity,
 } from "../../../lib/cart/service";
 import { CartError } from "../../../lib/cart/types";
+import { getRequestLocale, tApi } from "../../../lib/i18n/server-messages";
 import type { PaymentMethod } from "../../../lib/types";
 
 export const dynamic = "force-dynamic";
@@ -17,16 +18,23 @@ function parsePaymentMethod(raw: unknown): PaymentMethod {
   return raw === "card" || raw === "cash" ? raw : "upi";
 }
 
-function errorResponse(err: unknown) {
+async function errorResponse(err: unknown, request?: Request) {
+  const locale = await getRequestLocale(request);
   if (err instanceof CartError) {
+    const localized =
+      err.code === "SINGLE_RETAILER_CONFLICT"
+        ? await tApi(locale, "SINGLE_RETAILER_ONLY")
+        : err.code === "OUT_OF_STOCK" || err.code === "CART_EMPTY"
+          ? await tApi(locale, err.code)
+          : err.message;
     return NextResponse.json(
-      { error: { code: err.code, message: err.message, details: err.details } },
+      { error: { code: err.code, message: localized, details: err.details } },
       { status: err.status, headers: { "Cache-Control": "no-store" } },
     );
   }
   console.error("Cart route error:", err);
   return NextResponse.json(
-    { error: { code: "CART_ERROR", message: "Unable to process cart request." } },
+    { error: { code: "CART_ERROR", message: await tApi(locale, "INVALID_INPUT") } },
     { status: 500, headers: { "Cache-Control": "no-store" } },
   );
 }

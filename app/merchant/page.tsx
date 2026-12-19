@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import MerchantSessions from "./sessions";
 import { redirect } from "next/navigation";
 import { authenticatedClient } from "@/lib/supabase/auth";
@@ -8,18 +9,19 @@ import MerchantEditor, { type MerchantOffer } from "./editor";
 export const dynamic = "force-dynamic";
 
 export default async function MerchantPage() {
+  const t = await getTranslations("merchant");
   const auth = await authenticatedClient();
   if (auth.status !== "ok") redirect("/login?next=/merchant");
   const { data: memberships, error: membershipError } = await auth.supabase
     .from("merchant_store_memberships").select("shop_id").eq("user_id", auth.user.id);
-  if (membershipError) return <main id="main-content" className="page-shell merchant-page"><h1>Merchant prices</h1><p role="alert">Could not load your shop assignment.</p></main>;
+  if (membershipError) return <main id="main-content" className="page-shell merchant-page"><h1>{t("pricesTitle")}</h1><p role="alert">{t("loadAssignmentError")}</p></main>;
   const shopIds = (memberships ?? []).map((membership) => membership.shop_id);
-  if (!shopIds.length) return <main id="main-content" className="page-shell merchant-page"><p className="eyebrow">Merchant portal</p><h1>No shop assigned</h1><p>Your account has no merchant assignment yet. A project administrator must add it in Supabase.</p><Link href="/dashboard">My baskets</Link></main>;
+  if (!shopIds.length) return <main id="main-content" className="page-shell merchant-page"><p className="eyebrow">{t("eyebrow")}</p><h1>{t("noShopAssigned")}</h1><p>{t("noShopDescription")}</p><Link href="/dashboard">{t("myBaskets")}</Link></main>;
   const [shopResult, offerResult] = await Promise.all([
     auth.supabase.from("pilot_shops").select("id,name").in("id", shopIds),
     auth.supabase.from("pilot_offers").select("id,shop_id,product_id,package_quantity,price_paise,in_stock,price_source,observed_at").in("shop_id", shopIds).order("product_id"),
   ]);
-  if (shopResult.error || offerResult.error) return <main id="main-content" className="page-shell merchant-page"><h1>Merchant prices</h1><p role="alert">Could not load your product list.</p></main>;
+  if (shopResult.error || offerResult.error) return <main id="main-content" className="page-shell merchant-page"><h1>{t("pricesTitle")}</h1><p role="alert">{t("loadProductsError")}</p></main>;
   const rows = offerResult.data ?? [];
   const historyResult = rows.length
     ? await auth.supabase.from("price_observations")

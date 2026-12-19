@@ -2,6 +2,36 @@ import { demoCatalog } from "./demo-data";
 import { BENGALURU_USER_LOCATION, enrichShopsWithLocation } from "./location";
 import { compareBasket } from "./compare";
 import type { Catalog, CompareRequest, Shop, Product } from "./types";
+import type { AppLocale } from "../i18n/config";
+import enMessages from "../messages/en.json";
+import hiMessages from "../messages/hi.json";
+import teMessages from "../messages/te.json";
+import taMessages from "../messages/ta.json";
+import knMessages from "../messages/kn.json";
+import mlMessages from "../messages/ml.json";
+import bnMessages from "../messages/bn.json";
+import mrMessages from "../messages/mr.json";
+import esMessages from "../messages/es.json";
+import frMessages from "../messages/fr.json";
+import deMessages from "../messages/de.json";
+
+const CHATBOT_LOCALE_MESSAGES: Record<AppLocale, typeof enMessages> = {
+  en: enMessages,
+  hi: hiMessages,
+  te: teMessages,
+  ta: taMessages,
+  kn: knMessages,
+  ml: mlMessages,
+  bn: bnMessages,
+  mr: mrMessages,
+  es: esMessages,
+  fr: frMessages,
+  de: deMessages,
+};
+
+function getChatbotCopy(locale: AppLocale) {
+  return CHATBOT_LOCALE_MESSAGES[locale]?.chatbot ?? enMessages.chatbot;
+}
 
 export interface LiveStoreInsight {
   id: string;
@@ -64,21 +94,35 @@ export interface LiveBotContext {
 }
 
 const COMMON_GROCERY_KEYWORDS: Record<string, string[]> = {
-  rice: ["rice", "sona masoori", "basmati", "chawal"],
-  oil: ["oil", "sunflower", "mustard", "tel", "cooking oil"],
-  milk: ["milk", "doodh", "dairy"],
-  "aashirvaad-superior-mp-chakki-atta-1kg": ["atta", "aashirvaad", "wheat", "gehu", "flour"],
-  sugar: ["sugar", "cheeni", "shakar"],
-  ghee: ["ghee"],
-  dal: ["dal", "toor", "moong", "chana", "urad", "pulses"],
-  tea: ["tea", "chai"],
-  coffee: ["coffee"],
-  biscuit: ["biscuit", "cookies"],
-  salt: ["salt", "namak"],
-  butter: ["butter", "makkhan"],
-  paneer: ["paneer", "cottage cheese"],
-  curd: ["curd", "dahi", "yogurt"],
-  bread: ["bread"],
+  rice: [
+    "rice", "sona masoori", "basmati", "chawal", "चावल", "बिయ్యం", "బియ్యం", "அரிசி", "ಅಕ್ಕಿ", "അരി", "চাল", "तांदूळ", "arroz", "riz", "reis",
+  ],
+  oil: [
+    "oil", "sunflower", "mustard", "tel", "cooking oil", "तेल", "నూనె", "எண்ணெய்", "ಎಣ್ಣೆ", "എണ്ണ", "তেল", "aceite", "huile", "öl", "oel",
+  ],
+  milk: [
+    "milk", "doodh", "dairy", "दूध", "పాలు", "பால்", "ಹಾಲು", "പാൽ", "দুধ", "leche", "lait", "milch",
+  ],
+  "aashirvaad-superior-mp-chakki-atta-1kg": [
+    "atta", "aashirvaad", "wheat", "gehu", "flour", "आटा", "గోధుమ", "ఆటా", "கோதுமை", "ಗೋಧಿ", "ಆಟ್ಟಾ", "ഗോതമ്പ്", "আটা", "पीठ", "harina", "farine", "mehl",
+  ],
+  sugar: [
+    "sugar", "cheeni", "shakar", "चीनी", "साखर", "చక్కెర", "சர்க்கரை", "ಸಕ್ಕರೆ", "പഞ്ചസാര", "চিনি", "azucar", "azúcar", "sucre", "zucker",
+  ],
+  ghee: ["ghee", "घी", "నెయ్యి", "நெய்", "ತುಪ್ಪ", "നെയ്യ്", "ঘি", "तूप"],
+  dal: [
+    "dal", "toor", "moong", "chana", "urad", "pulses", "दाल", "पప్పు", "పప్పు", "பருப்பு", "ಬೇಳೆ", "പരിപ്പ്", "ডাল", "डाळ", "lentejas", "lentilles", "linsen",
+  ],
+  tea: [
+    "tea", "chai", "चाय", "चहा", "టీ", "தேநீர்", "ಚಹಾ", "ചായ", "চা", "té", "thé", "tee",
+  ],
+  coffee: ["coffee", "कॉफ़ी", "కాఫీ", "காபி", "ಕಾಫಿ", "കാപ്പി", "কফি", "café", "kaffee"],
+  biscuit: ["biscuit", "cookies", "बिस्कुट", "బిస్కెట్లు", "பிஸ்கட்", "ಬಿಸ್ಕತ್ತು", "ബിസ്കറ്റ്", "বিস্কুট", "galletas", "keks"],
+  salt: ["salt", "namak", "नमक", "मीठ", "ఉప్పు", "உப்பு", "ಉಪ್ಪು", "ഉപ്പ്", "লবণ", "sal", "sel", "salz"],
+  butter: ["butter", "makkhan", "मक्खन", "लोणी", "వెన్న", "வெண்ணெய்", "ಬೆಣ್ಣೆ", "വെണ്ണ", "মাখন", "mantequilla", "beurre"],
+  paneer: ["paneer", "cottage cheese", "पनीर", "పనీర్", "பன்னீர்", "ಪನೀರ್", "പനീർ", "পনির"],
+  curd: ["curd", "dahi", "yogurt", "दही", "పెరుగు", "தயிர்", "ಮೊಸರು", "തൈര്", "দই", "yogur", "yaourt", "joghurt"],
+  bread: ["bread", "ब्रेड", "ब्रेड", "బ్రెడ్", "ரொட்டி", "ಬ್ರೆಡ್", "ബ്രെഡ്", "পাউরুটি", "pan", "pain", "brot"],
 };
 
 /**
@@ -243,7 +287,11 @@ export function computeLiveComparison(productIds: string[], catalog: Catalog = d
 /**
  * Builds the complete live bot context for a user query.
  */
-export async function getLiveBotContext(query: string, catalog: Catalog = demoCatalog): Promise<LiveBotContext> {
+export async function getLiveBotContext(
+  query: string,
+  catalog: Catalog = demoCatalog,
+  locale: AppLocale = "en",
+): Promise<LiveBotContext> {
   const matchedProducts = searchCatalogForQuery(query, catalog);
   const nearestStores = getNearestStores(catalog, 6);
 
@@ -308,7 +356,13 @@ export async function getLiveBotContext(query: string, catalog: Catalog = demoCa
   const contextPrompt = contextLines.join("\n");
 
   // Build deterministic fallback reply
-  const deterministicReply = generateDeterministicReply(query, nearestStores, matchedProducts, comparison);
+  const deterministicReply = generateDeterministicReply(
+    query,
+    nearestStores,
+    matchedProducts,
+    comparison,
+    locale,
+  );
 
   return {
     location: {
@@ -333,69 +387,63 @@ function generateDeterministicReply(
   query: string,
   nearestStores: LiveStoreInsight[],
   matchedProducts: LiveProductMatch[],
-  comparison: LiveComparisonSummary | null
+  comparison: LiveComparisonSummary | null,
+  locale: AppLocale = "en",
 ): string {
   const qLower = query.toLowerCase();
+  const copy = getChatbotCopy(locale);
 
-  // 1. If asking about location or nearest stores
-  if (qLower.includes("location") || qLower.includes("where") || qLower.includes("near") || qLower.includes("area") || qLower.includes("address")) {
+  // 1. If asking about location or nearest stores (supports all 11 languages)
+  const locationKeywords = [
+    "location", "where", "near", "area", "address",
+    "कहाँ", "स्थान", "पास", "లోకేషన్", "ఎక్కడ", "దగ్గర", "எங்கே", "அருகில்",
+    "ಎಲ್ಲಿ", "ಹತ್ತಿರ", "എവിടെ", "അടുത്ത്", "কোথায়", "কাছে", "कुठे", "जवळ",
+    "ubicacion", "ubicación", "donde", "dónde", "adresse", "proche", "standort", "wo",
+  ];
+  if (locationKeywords.some((kw) => qLower.includes(kw))) {
     const storeList = nearestStores
       .slice(0, 4)
-      .map((s) => `• **${s.name}**: ${s.distanceKm} km away (~${s.deliveryEtaMin} mins, delivery: ${s.deliveryFeePaise === 0 ? "FREE" : `₹${s.deliveryFeePaise / 100}`})`)
+      .map((s) => `• **${s.name}**: ${s.distanceKm} km (~${s.deliveryEtaMin} min, ${s.deliveryFeePaise === 0 ? "FREE" : `₹${s.deliveryFeePaise / 100}`})`)
       .join("\n");
 
-    return `📍 **PaisaBot Sample Location Assistant**:
-• **Delivery Location**: **Bengaluru Central (UB City / MG Road)**
-• **Coordinates**: 12.9716° N, 77.5946° E (Vittal Mallya Rd, 560001)
-• **Sample Map Pin**: [View on Google Maps](https://maps.google.com/maps?q=12.9716,77.5946&z=15)
+    return `${copy.detLocationTitle}
+• **Bengaluru Central (UB City / MG Road)** — 12.9716° N, 77.5946° E
+• [Google Maps](https://maps.google.com/maps?q=12.9716,77.5946&z=15)
 
-🏪 **Sample Mapped Stores**:
-${storeList}
-
-Map positions and delivery times are illustrative. Confirm the shop address before visiting.`;
+${storeList}`;
   }
 
   // 2. If specific products were matched
   if (matchedProducts.length > 0) {
     const productSections = matchedProducts.map((m) => {
       const topOffers = m.offers.slice(0, 3).map(
-        (o) => `  - **${o.shopName}**: ₹${o.priceInr} for ${o.packageQuantity}${o.unit} (${o.distanceKm} km, ${o.inStock ? "🟢 In Stock" : "🔴 Out of Stock"})`
+        (o) => `  - **${o.shopName}**: ₹${o.priceInr} / ${o.packageQuantity}${o.unit} (${o.distanceKm} km, ${o.inStock ? copy.detInStock : copy.detOutOfStock})`
       ).join("\n");
 
-      return `🛒 **${m.product.name}**:
-• **Lowest Sample Pack Price**: ₹${m.cheapestOffer?.priceInr ?? 0} at **${m.cheapestOffer?.shopName ?? "N/A"}**
-• **Status**: ${m.inStockStoresCount} stores currently have stock
+      return `🛒 **${m.product.name}** (\`${m.product.id}\`):
+• ₹${m.cheapestOffer?.priceInr ?? 0} — **${m.cheapestOffer?.shopName ?? "N/A"}** (${m.inStockStoresCount} stores)
 ${topOffers}`;
     }).join("\n\n");
 
     let compText = "";
     if (comparison && comparison.savingsPaise > 0) {
-      compText = `\n\n🏆 **Best Basket Total**: **${comparison.winnerStore}** wins at **₹${(comparison.winnerTotalPaise / 100).toFixed(0)}** (saving you ₹${(comparison.savingsPaise / 100).toFixed(0)} over ${comparison.runnerUpStore}) including delivery turnaround!`;
+      compText = `\n\n${copy.detCompareTitle} **${comparison.winnerStore}** — **₹${(comparison.winnerTotalPaise / 100).toFixed(0)}** (−₹${(comparison.savingsPaise / 100).toFixed(0)} vs ${comparison.runnerUpStore})`;
     }
 
-    return `PaisaBot Sample Price Catalogue (Bengaluru Central: 12.9716, 77.5946):\n\n${productSections}${compText}`;
+    return `${copy.detPriceTitle}\n\n${productSections}${compText}`;
   }
 
   // 3. If comparison or best price in general
   if (comparison) {
-    return `🏆 **PaisaBot Sample Comparison Winner**: **${comparison.winnerStore}**
-• **Location**: ${comparison.winnerDistanceKm} km from UB City (~${comparison.winnerDeliveryEtaMin} min delivery)
-• **Total Payable Now**: **₹${(comparison.winnerTotalPaise / 100).toFixed(0)}** (Items: ₹${(comparison.winnerItemsPaise / 100).toFixed(0)}, Delivery: ₹${(comparison.winnerDeliveryPaise / 100).toFixed(0)})
-• **Runner-up**: ${comparison.runnerUpStore} at ₹${(comparison.runnerUpTotalPaise / 100).toFixed(0)}
-• **Savings**: ₹${(comparison.savingsPaise / 100).toFixed(0)} instant savings!
-
-You can customize your basket on the homepage to compare all 52 stores!`;
+    return `${copy.detCompareTitle} **${comparison.winnerStore}**
+• ${comparison.winnerDistanceKm} km (~${comparison.winnerDeliveryEtaMin} min)
+• **₹${(comparison.winnerTotalPaise / 100).toFixed(0)}** (Items: ₹${(comparison.winnerItemsPaise / 100).toFixed(0)}, Delivery: ₹${(comparison.winnerDeliveryPaise / 100).toFixed(0)})
+• ${comparison.runnerUpStore}: ₹${(comparison.runnerUpTotalPaise / 100).toFixed(0)} (Savings: ₹${(comparison.savingsPaise / 100).toFixed(0)})`;
   }
 
   // 4. Default helpful guide with live stats
-  return `I am PaisaBot connected to live data for **Bengaluru Central (12.9716, 77.5946 - UB City)**:
-• **Nearest Hubs**: Zepto Richmond Town (0.9 km), Nilgiris Brigade Road (1.2 km), Blinkit 1 MG Road (1.5 km).
-• **52 Stores Mapped**: Showing live prices for Rice, Oil, Milk, Atta, Ghee, and 1,200+ grocery essentials.
-• **Instant Analysis**: I check whole pack sizes, delivery fees, and UPI discounts to find your true cheapest bill.
-
-Ask me:
-1. *"What is the price of Rice or Sunflower Oil?"*
-2. *"Which store is closest to UB City?"*
-3. *"Check Milk and Atta stock availability"*
-4. *"Who is cheaper between Zepto and Blinkit?"*`;
+  return `${copy.detIntro}
+• Zepto Richmond Town (0.9 km), Nilgiris Brigade Road (1.2 km), Blinkit 1 MG Road (1.5 km)
+• ${copy.suggestion2}
+• ${copy.suggestion3}`;
 }

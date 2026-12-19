@@ -3,6 +3,14 @@ import { getLiveBotContext } from "../../../lib/chatbot-live-engine";
 import { loadComparisonCatalog } from "../../../lib/supabase/pilot-catalog";
 import { getClientIp } from "../../../lib/security/http-guards";
 import { distributedRateLimit } from "../../../lib/security/redis";
+import { authenticatedClient } from "../../../lib/supabase/auth";
+import {
+  isSupportedLocale,
+  LOCALE_METADATA,
+  normalizeLocale,
+  type AppLocale,
+} from "../../../i18n/config";
+import { getRequestLocale, tApi } from "../../../lib/i18n/server-messages";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +36,37 @@ Your role:
 - Keep responses concise (under 180 words unless detailed analysis is requested).
 `.trim();
 
+async function resolveChatLocale(req: Request, bodyLocale: unknown): Promise<AppLocale> {
+  if (isSupportedLocale(bodyLocale)) {
+    return normalizeLocale(bodyLocale);
+  }
+  try {
+    const auth = await authenticatedClient();
+    if (auth.status === "ok") {
+      const { data } = await auth.supabase
+        .from("user_preferences")
+        .select("locale")
+        .eq("user_id", auth.user.id)
+        .maybeSingle();
+      if (data && isSupportedLocale(data.locale)) {
+        return data.locale;
+      }
+      if (isSupportedLocale(auth.user.user_metadata?.locale)) {
+        return auth.user.user_metadata.locale;
+      }
+    }
+  } catch {
+    // Fall back gracefully to request cookie or Accept-Language header.
+  }
+  return getRequestLocale(req);
+}
+
 export async function POST(req: Request) {
   const rl = await distributedRateLimit(`chat:${getClientIp(req)}`, 30, 60_000);
   if (!rl.allowed) {
+    const fallbackLocale = await getRequestLocale(req);
     return NextResponse.json(
-      { error: { code: "RATE_LIMITED", message: "Too many chat requests. Please wait." } },
+      { error: { code: "RATE_LIMITED", message: await tApi(fallbackLocale, "RATE_LIMITED") } },
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
     );
   }
@@ -54,10 +88,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const { messages } = body as { messages: unknown };
+    const { messages, locale: bodyLocale } = body as { messages: unknown; locale?: unknown };
+    const locale = await resolveChatLocale(req, bodyLocale);
+    const localeInfo = LOCALE_METADATA[locale];
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
-        { error: { code: "INVALID_REQUEST", message: "'messages' must be a non-empty array." } },
+        { error: { code: "INVALID_REQUEST", message: await tApi(locale, "INVALID_INPUT") } },
         { status: 400 }
       );
     }
@@ -99,7 +135,7 @@ export async function POST(req: Request) {
 
     let liveContext;
     try {
-      liveContext = await getLiveBotContext(lastUserQuery, pilot.catalog);
+      liveContext = await getLiveBotContext(lastUserQuery, pilot.catalog, locale);
     } catch (e) {
       console.warn("Could not get live bot context in chat route:", e);
       liveContext = {
@@ -113,6 +149,13 @@ export async function POST(req: Request) {
 ${SYSTEM_PROMPT}
 
 ${liveContext.contextPrompt}
+
+MULTILINGUAL RESPONSE RULES:
+- Respond naturally and fluently in ${localeInfo.englishName} (${localeInfo.nativeName}, locale code: "${locale}").
+- Understand questions in any of the 11 supported languages (English, Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Marathi, Spanish, French, German) as well as mixed-language (code-switched) queries.
+- Preserve conversation context even when the user switches languages mid-conversation.
+- NEVER translate product identifiers, SKUs, API fields, or retailer names (e.g., Zepto, Blinkit, Swiggy Instamart, BigBasket Now, DMart Ready).
+- Keep all prices strictly in INR (₹) and never fabricate product information, prices, or stock.
 
 CRITICAL RULES FOR PAISABOT:
 - You are using the live Bengaluru catalogue. Merchant-entered observations with timestamps come from Supabase.
@@ -132,6 +175,7 @@ CRITICAL RULES FOR PAISABOT:
         message: liveContext.deterministicReply,
         model: "deterministic-demo-data",
         source: "fallback",
+        locale,
       });
     }
 
@@ -165,6 +209,7 @@ CRITICAL RULES FOR PAISABOT:
           message: liveContext.deterministicReply,
           model: "deterministic-demo-data",
           source: "fallback",
+          locale,
         });
       }
 
@@ -179,6 +224,7 @@ CRITICAL RULES FOR PAISABOT:
           message: liveContext.deterministicReply,
           model: "deterministic-demo-data",
           source: "fallback",
+          locale,
         });
       }
 
@@ -186,6 +232,7 @@ CRITICAL RULES FOR PAISABOT:
         message: replyContent,
         model,
         source: "groq",
+        locale,
       });
     } catch (err) {
       clearTimeout(timeoutId);
@@ -194,6 +241,7 @@ CRITICAL RULES FOR PAISABOT:
         message: liveContext.deterministicReply,
         model: "deterministic-demo-data",
         source: "fallback",
+        locale,
       });
     }
   } catch (err) {

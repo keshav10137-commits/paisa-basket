@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import type { GroceryOrderRecord } from "@/lib/orders/types";
 import { money } from "../components/ui";
 import { Spotlight, Tilt } from "../components/motion-primitives";
@@ -18,21 +19,23 @@ export default function OrdersView({
   initialOrders: GroceryOrderRecord[];
   userEmail: string;
 }) {
+  const tOrders = useTranslations("orders");
+  const tCart = useTranslations("cart");
   return (
     <main id="main-content" className="page-shell phase6-shell">
       <div className="section-heading">
         <div>
           <Link className="back-link" href="/cart">← Back to cart</Link>
-          <p className="eyebrow">Order History &amp; Tracking</p>
-          <h1>Your Grocery Orders</h1>
+          <p className="eyebrow">{tOrders("subtitle")}</p>
+          <h1>{tOrders("title")}</h1>
           <p className="muted">Signed in as <strong>{userEmail}</strong>.</p>
         </div>
-        <Link className="primary-button" href="/cart">Open Cart →</Link>
+        <Link className="primary-button" href="/cart">{tCart("title")} →</Link>
       </div>
 
       {initialOrders.length === 0 ? (
         <div className="panel empty-state">
-          <h2>No orders yet</h2>
+          <h2>{tOrders("empty")}</h2>
           <p>Add items to your cart and complete checkout to track your orders here.</p>
           <Link className="primary-button" href="/compare">Compare a Basket →</Link>
         </div>

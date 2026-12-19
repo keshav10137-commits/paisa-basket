@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import { demoSignIn, requestPasswordReset, signIn, signUp, type AuthFormState } from "./actions";
 import { Spotlight, TransitionPanel } from "../components/motion-primitives";
 import { trackAuthEvent } from "@/lib/analytics/client";
@@ -10,6 +11,7 @@ const initial: AuthFormState = { error: null, message: null };
 
 function DemoLoginBox({ next }: { next: string }) {
   const [state, formAction, pending] = useActionState(demoSignIn, initial);
+  const tAuth = useTranslations("auth");
   return (
     <form action={formAction} style={{ marginTop: "20px", paddingTop: "18px", borderTop: "1px solid var(--line)" }}>
       <input type="hidden" name="next" value={next} />
@@ -19,7 +21,7 @@ function DemoLoginBox({ next }: { next: string }) {
       </p>
       {state.error && <p role="alert" className="form-error">{state.error}</p>}
       <button type="submit" className="secondary-button" style={{ width: "100%" }} disabled={pending}>
-        {pending ? "Signing in to demo…" : "Continue with Demo Login →"}
+        {pending ? "Signing in to demo…" : `${tAuth("demoLogin")} →`}
       </button>
     </form>
   );
@@ -27,6 +29,7 @@ function DemoLoginBox({ next }: { next: string }) {
 
 function EmailForm({ action, next, mode }: { action: typeof signIn; next: string; mode: "in" | "up" }) {
   const [state, formAction, pending] = useActionState(action, initial);
+  const tAuth = useTranslations("auth");
   return <form
     action={formAction}
     className="auth-form"
@@ -41,7 +44,7 @@ function EmailForm({ action, next, mode }: { action: typeof signIn; next: string
     }}
   >
     <input type="hidden" name="next" value={next} />
-    <label htmlFor={`${mode}-email`}>Email address</label>
+    <label htmlFor={`${mode}-email`}>{tAuth("email")}</label>
     <input id={`${mode}-email`} name="email" type="email" autoComplete="email" required />
     <label htmlFor={`${mode}-password`}>Password</label>
     <input id={`${mode}-password`} name="password" type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} minLength={mode === "up" ? 8 : undefined} required />

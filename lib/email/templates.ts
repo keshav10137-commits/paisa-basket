@@ -1,4 +1,45 @@
 import type { EmailOutboxType, OrderEmailTemplateData } from "../orders/types";
+import type { AppLocale } from "../../i18n/config";
+import enMessages from "../../messages/en.json";
+import hiMessages from "../../messages/hi.json";
+import teMessages from "../../messages/te.json";
+import taMessages from "../../messages/ta.json";
+import knMessages from "../../messages/kn.json";
+import mlMessages from "../../messages/ml.json";
+import bnMessages from "../../messages/bn.json";
+import mrMessages from "../../messages/mr.json";
+import esMessages from "../../messages/es.json";
+import frMessages from "../../messages/fr.json";
+import deMessages from "../../messages/de.json";
+
+const EMAIL_LOCALE_MESSAGES: Record<AppLocale, typeof enMessages> = {
+  en: enMessages,
+  hi: hiMessages,
+  te: teMessages,
+  ta: taMessages,
+  kn: knMessages,
+  ml: mlMessages,
+  bn: bnMessages,
+  mr: mrMessages,
+  es: esMessages,
+  fr: frMessages,
+  de: deMessages,
+};
+
+function getLocalizedEmailText(
+  locale: AppLocale,
+  key: keyof typeof enMessages.emails,
+  params?: Record<string, string>,
+): string {
+  const dict = EMAIL_LOCALE_MESSAGES[locale] ?? enMessages;
+  let template = dict.emails?.[key] || enMessages.emails[key];
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      template = template.replaceAll(`{${k}}`, v);
+    }
+  }
+  return template;
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -71,7 +112,19 @@ const TEMPLATE_META: Record<
   },
 };
 
-export function buildOrderEmailSubject(type: EmailOutboxType, data: OrderEmailTemplateData): string {
+export function buildOrderEmailSubject(
+  type: EmailOutboxType,
+  data: OrderEmailTemplateData,
+  locale: AppLocale = "en",
+): string {
+  if (locale !== "en") {
+    const subjectKey = `${type}_subject` as keyof typeof enMessages.emails;
+    return `${getLocalizedEmailText(locale, subjectKey, {
+      orderNumber: data.orderNumber,
+      retailerName: data.retailerName,
+      status: statusLabel(data.status),
+    })} · PaisaBasket`;
+  }
   const meta = TEMPLATE_META[type];
   if (type === "order_status_update") {
     return `${meta.subjectPrefix}: ${data.orderNumber} (${statusLabel(data.status)}) · PaisaBasket`;
@@ -82,9 +135,14 @@ export function buildOrderEmailSubject(type: EmailOutboxType, data: OrderEmailTe
 export function renderOrderEmail(
   type: EmailOutboxType,
   data: OrderEmailTemplateData,
+  locale: AppLocale = "en",
 ): { subject: string; html: string; text: string } {
   const meta = TEMPLATE_META[type];
-  const subject = buildOrderEmailSubject(type, data);
+  const subject = buildOrderEmailSubject(type, data, locale);
+  const localizedHeading =
+    locale !== "en"
+      ? getLocalizedEmailText(locale, `${type}_heading` as keyof typeof enMessages.emails)
+      : meta.heading;
   const readableStatus = statusLabel(data.status);
 
   const itemRowsHtml = data.items
@@ -115,7 +173,7 @@ export function renderOrderEmail(
       : "";
 
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(locale)}">
 <head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7f5;padding:24px 12px;">
@@ -125,7 +183,7 @@ export function renderOrderEmail(
           <tr>
             <td style="padding:24px;background:#0d6e4e;color:#ffffff;">
               <div style="font-size:13px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.9;">PaisaBasket</div>
-              <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;font-weight:700;">${escapeHtml(meta.heading)}</h1>
+              <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;font-weight:700;">${escapeHtml(localizedHeading)}</h1>
             </td>
           </tr>
           <tr>
@@ -215,16 +273,22 @@ export interface PriceDropEmailData {
   compareUrl?: string;
 }
 
-export function renderPriceDropEmail(data: PriceDropEmailData): {
+export function renderPriceDropEmail(
+  data: PriceDropEmailData,
+  locale: AppLocale = "en",
+): {
   subject: string;
   html: string;
   text: string;
 } {
-  const subject = `Price Drop Alert: ${data.productName} is now ${formatInr(data.currentPricePaise)} on ${data.retailerName}`;
+  const subject =
+    locale !== "en"
+      ? `${getLocalizedEmailText(locale, "price_drop_subject", { productName: data.productName })} · PaisaBasket`
+      : `Price Drop Alert: ${data.productName} is now ${formatInr(data.currentPricePaise)} on ${data.retailerName}`;
   const compareUrl = data.compareUrl ?? "https://paisabasket.vercel.app/compare";
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${escapeHtml(locale)}">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
 <body style="margin:0;padding:0;background:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7f5;padding:24px 12px;">
@@ -275,7 +339,10 @@ export interface SavingsAlertEmailData {
   compareUrl?: string;
 }
 
-export function renderSavingsAlertEmail(data: SavingsAlertEmailData): {
+export function renderSavingsAlertEmail(
+  data: SavingsAlertEmailData,
+  locale: AppLocale = "en",
+): {
   subject: string;
   html: string;
   text: string;
@@ -284,7 +351,7 @@ export function renderSavingsAlertEmail(data: SavingsAlertEmailData): {
   const compareUrl = data.compareUrl ?? "https://paisabasket.vercel.app/savings";
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${escapeHtml(locale)}">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
 <body style="margin:0;padding:0;background:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7f5;padding:24px 12px;">

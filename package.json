@@ -22,6 +22,7 @@
     "html5-qrcode": "^2.3.8",
     "motion": "^15.0.2",
     "next": "^16.4.6",
+    "next-intl": "^4.17.4",
     "postgres": "^4.3.0",
     "posthog-js": "^1.467.1",
     "react": "^19.2.0",

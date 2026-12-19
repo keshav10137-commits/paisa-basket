@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { demoCatalog } from "@/lib/demo-data";
 import type { CartValidationSummary } from "@/lib/cart/types";
 import type { PaymentMethod } from "@/lib/types";
@@ -36,6 +37,7 @@ export default function CartView({
   shops: ShopOption[];
   userEmail: string;
 }) {
+  const tCart = useTranslations("cart");
   const [cart, setCart] = useState<CartValidationSummary>(initialCart);
   const [selectedShopId, setSelectedShopId] = useState<string>(initialCart.retailerId ?? "shop-b");
   const [searchQuery, setSearchQuery] = useState("");
@@ -312,17 +314,17 @@ export default function CartView({
             <div className="section-heading" style={{ marginBottom: "14px" }}>
               <div>
                 <h2 style={{ margin: 0 }}>
-                  {cart.retailerName ? `Store: ${cart.retailerName}` : "Cart is empty"}
+                  {cart.retailerName ? `Store: ${cart.retailerName}` : tCart("emptyTitle")}
                 </h2>
                 <p className="small-note" style={{ margin: "4px 0 0" }}>
                   {cart.retailerId
-                    ? `Single-retailer lock active (${cart.itemCount} products · ${cart.totalUnits} packs)`
-                    : "Choose a store below or move a winning store plan from Compare."}
+                    ? `${tCart("singleRetailerNotice")} (${cart.itemCount} · ${cart.totalUnits})`
+                    : tCart("emptySubtitle")}
                 </p>
               </div>
               {cart.items.length > 0 && (
                 <button type="button" className="text-button" disabled={busy} onClick={clearCart}>
-                  Clear cart
+                  {tCart("clearCart")}
                 </button>
               )}
             </div>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, useMemo, useEffect, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
 import { normalizeQuantity } from "@/lib/compare";
 import { demoCatalog } from "@/lib/demo-data";
@@ -78,6 +79,34 @@ const presets: { name: string; items: Record<string, Entry> }[] = [
 function BasketBuilder() {
   const router = useRouter();
   const params = useSearchParams();
+  const tHome = useTranslations("home");
+  const tBuilder = useTranslations("builder");
+  const tCat = useTranslations("categories");
+  const tProd = useTranslations("products");
+
+  const CATEGORY_KEYS: Record<string, string> = {
+    Staples: "staples",
+    Dairy: "dairy",
+    Vegetables: "vegetables",
+    Fruits: "fruits",
+    Beverages: "beverages",
+    Snacks: "snacks",
+    Bakery: "bakery",
+    Spices: "spices",
+    Household: "household",
+    "Personal Care": "personal_care",
+  };
+  const translateCategory = (cat: string) => {
+    const key = CATEGORY_KEYS[cat];
+    return key ? tCat(key) : cat;
+  };
+  const translateProductDesc = (prodId: string, fallback: string) => {
+    try {
+      return tProd.has(prodId) ? tProd(prodId) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
 
   const [entries, setEntries] = useState<Record<string, Entry>>(() => {
     if (params.has("items")) {
@@ -255,10 +284,10 @@ function BasketBuilder() {
     <section id="basket" className="builder-section">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Smart Comparison Engine</p>
-          <h2>Build your grocery basket</h2>
+          <p className="eyebrow">{tBuilder("eyebrow")}</p>
+          <h2>{tHome("buildTitle")}</h2>
           <p className="muted">
-            Choose from over <strong>1,000+ products</strong> and compare totals across <strong>50+ shops</strong> with honest whole packs and downloadable receipts.
+            {tBuilder("subtitle")}
           </p>
         </div>
         <LiveDataBadge />
@@ -267,7 +296,7 @@ function BasketBuilder() {
       <div className="presets-bar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
           <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--muted)", marginRight: "4px" }}>
-            Quick presets:
+            {tBuilder("presetsLabel")}
           </span>
           {presets.map((pr) => (
             <button
@@ -300,9 +329,9 @@ function BasketBuilder() {
           <Spotlight size={280} color="rgba(16, 185, 129, 0.1)" />
           <div className="section-heading">
             <div>
-              <h3>Your basket items (<AnimatedNumber value={activeProductIds.length} />)</h3>
+              <h3>{tBuilder("yourItems")} (<AnimatedNumber value={activeProductIds.length} />)</h3>
               <p className="muted" style={{ fontSize: "13px", margin: 0 }}>
-                Set required quantities. We calculate whole packages and compare all 50+ stores.
+                {tBuilder("itemsSubtitle")}
               </p>
             </div>
             <button
@@ -315,7 +344,7 @@ function BasketBuilder() {
                 setError(null);
               }}
             >
-              Reset to Bengaluru Essentials
+              {tBuilder("resetEssentials")}
             </button>
           </div>
 
@@ -344,7 +373,7 @@ function BasketBuilder() {
                         className="basket-remove-btn"
                         onClick={() => removeItemFromBasket(p.id)}
                       >
-                        ✕ Remove
+                        ✕ {tBuilder("remove")}
                       </button>
                     </div>
                   <div className="quantity-control">
@@ -393,18 +422,18 @@ function BasketBuilder() {
               className="text-button"
               onClick={() => setEntries({})}
             >
-              Clear entire basket
+              {tBuilder("clearBasket")}
             </button>
-            <span className="small-note">{activeProductIds.length} items in basket</span>
+            <span className="small-note">{activeProductIds.length} {tBuilder("itemsInBasket")}</span>
           </div>
 
           {/* Catalog search and product selector */}
           <div className="catalog-browser">
             <div className="section-heading" style={{ marginBottom: "12px", alignItems: "center" }}>
               <div>
-                <strong style={{ fontSize: "16px" }}>Browse 1,000+ Grocery Products</strong>
+                <strong style={{ fontSize: "16px" }}>{tBuilder("browseTitle")}</strong>
                 <p className="muted" style={{ fontSize: "12px", margin: 0 }}>
-                  Search or scan barcodes to add any grocery item into your comparison basket.
+                  {tBuilder("browseSubtitle")}
                 </p>
               </div>
               <button
@@ -412,7 +441,7 @@ function BasketBuilder() {
                 className="barcode-scan-trigger-btn"
                 onClick={() => setScannerToggled(true)}
               >
-                📷 Scan Barcode
+                📷 {tHome("scanButton")}
               </button>
             </div>
 
@@ -460,7 +489,7 @@ function BasketBuilder() {
                       style={{ padding: "5px 12px", fontSize: "11px" }}
                     >
                       <span className="mp-marquee-dot" aria-hidden="true" />
-                      {cat}
+                      {translateCategory(cat)}
                     </button>
                   ))}
               </InfiniteSlider>
@@ -475,7 +504,7 @@ function BasketBuilder() {
                     <div>
                       <strong>{prod.name}</strong>
                       <small style={{ display: "block", color: "var(--muted)", marginTop: "2px" }}>
-                        {prod.category} · base unit: {prod.unit}
+                        {translateProductDesc(prod.id, `${translateCategory(prod.category ?? "Staples")} · base unit: ${prod.unit}`)}
                       </small>
                     </div>
                     <motion.button
@@ -510,14 +539,12 @@ function BasketBuilder() {
               blur="strong"
               duration={7}
             />
-            <p className="eyebrow">A little planning goes a long way</p>
+            <p className="eyebrow">{tBuilder("budgetEyebrow")}</p>
             <h3>
-              Keep the basket
-              <br />
-              in budget.
+              {tBuilder("budgetHeading")}
             </h3>
             <label className="field-label" htmlFor="budget">
-              Household budget
+              {tBuilder("budgetLabel")}
             </label>
             <div className="budget-input">
               <span aria-hidden="true">₹</span>
@@ -527,22 +554,22 @@ function BasketBuilder() {
                 min="0"
                 step="0.01"
                 inputMode="decimal"
-                placeholder="Optional"
+                placeholder={tBuilder("budgetOptional")}
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
               />
             </div>
-            <p className="small-note">Optional · applies to this basket only</p>
+            <p className="small-note">{tBuilder("budgetHint")}</p>
             <div className="info-box">
-              <strong>Compare complete grocery baskets</strong>
+              <strong>{tBuilder("compareInfoTitle")}</strong>
               <p>
-                Explore sample Bengaluru store rates and separately labeled merchant observations. Sample locations and delivery times are illustrative.
+                {tBuilder("compareInfoBody")}
               </p>
             </div>
             {empty && (
               <div className="empty-state" role="status">
-                <strong>Your basket is empty</strong>
-                <p>Add products above or click a preset to compare.</p>
+                <strong>{tBuilder("emptyTitle")}</strong>
+                <p>{tBuilder("emptyBody")}</p>
               </div>
             )}
             {error && <p className="form-error" role="alert">{error}</p>}
@@ -550,17 +577,17 @@ function BasketBuilder() {
               <button className="primary-button" style={{ marginTop: 0 }} disabled={empty || pending} type="submit">
                 <span>
                   {pending ? (
-                    "Comparing 50+ stores…"
+                    tBuilder("comparing")
                   ) : (
                     <>
-                      Compare my basket (<AnimatedNumber value={activeProductIds.length} /> items)
+                      {tBuilder("compareAction")} (<AnimatedNumber value={activeProductIds.length} />)
                     </>
                   )}
                 </span>
                 <span aria-hidden="true">→</span>
               </button>
             </Magnetic>
-            <p className="small-note">Whole packs. Delivery included. Itemized comparison estimates.</p>
+            <p className="small-note">{tBuilder("footerNote")}</p>
           </aside>
         </Tilt>
       </form>
@@ -581,6 +608,7 @@ function BasketBuilder() {
 }
 
 export default function Home() {
+  const tHome = useTranslations("home");
   const featuredShops = useMemo(() => demoCatalog.shops.slice(0, 14), []);
 
   return (
@@ -588,18 +616,17 @@ export default function Home() {
       <LocationBar mapAnchorId="store-map" />
       <section className="hero">
         <AnimatedGroup preset="blur-slide" stagger={0.07}>
-          <p className="eyebrow">Bengaluru Grocery Savings Engine</p>
+          <p className="eyebrow">{tHome("eyebrow")}</p>
           <h1>
-            The whole basket.<br />
-            <span>The honest total.</span>
+            {tHome("title")}
           </h1>
           <p className="hero-copy">
-            Small prices can hide a bigger bill. Compare across Bengaluru stores with whole packs, delivery and eligible savings included. Live verified Bengaluru prices.
+            {tHome("subtitle")}
           </p>
           <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", margin: "28px 0 20px" }}>
             <Magnetic>
               <a className="primary-button hero-cta" style={{ margin: 0 }} href="#basket">
-                Build my basket <span aria-hidden="true">→</span>
+                {tHome("compareButton")} <span aria-hidden="true">→</span>
               </a>
             </Magnetic>
             <Magnetic>
@@ -608,7 +635,7 @@ export default function Home() {
                 style={{ minHeight: "56px", padding: "16px 22px", fontSize: "15px", textDecoration: "none" }}
                 href="/#scan-barcode"
               >
-                📷 Scan Barcode
+                📷 {tHome("scanButton")}
               </Link>
             </Magnetic>
           </div>
