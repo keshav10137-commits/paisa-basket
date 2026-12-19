@@ -139,9 +139,13 @@ export async function POST(request: NextRequest) {
     let state = typeof body?.state === "string" ? body.state.trim() : "";
 
     if (typeof body?.callbackUrl === "string" && body.callbackUrl.trim()) {
+      const rawCallback = body.callbackUrl.trim().replace(/^["']|["']$/g, "");
+      const withScheme = /^https?:\/\//i.test(rawCallback)
+        ? rawCallback
+        : `http://${rawCallback.replace(/^\/+/, "")}`;
       let parsed: URL;
       try {
-        parsed = new URL(body.callbackUrl.trim());
+        parsed = new URL(withScheme);
       } catch {
         throw new ZeptoIntegrationError(
           "AUTH_FAILED",

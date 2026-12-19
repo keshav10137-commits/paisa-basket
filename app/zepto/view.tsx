@@ -219,9 +219,18 @@ export default function ZeptoView({
     setCompletingAssisted(true);
     setErrorMsg(null);
     try {
-      const raw = assistedCallbackUrl.trim();
-      const payload = raw.includes("://") || raw.includes("code=")
-        ? { callbackUrl: raw.includes("://") ? raw : `http://localhost/callback?${raw.replace(/^\?/, "")}`, state: assistedState }
+      const raw = assistedCallbackUrl.trim().replace(/^["']|["']$/g, "");
+      let normalizedUrl = raw;
+      if (!/^https?:\/\//i.test(raw)) {
+        if (/^(localhost|127\.0\.0\.1)/i.test(raw)) {
+          normalizedUrl = `http://${raw}`;
+        } else if (raw.includes("code=")) {
+          const queryPart = raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : raw;
+          normalizedUrl = `http://localhost/callback?${queryPart}`;
+        }
+      }
+      const payload = normalizedUrl.includes("code=")
+        ? { callbackUrl: normalizedUrl, state: assistedState }
         : { code: raw, state: assistedState };
       const res = await fetch("/api/retailers/zepto/callback", {
         method: "POST",
