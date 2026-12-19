@@ -1,0 +1,96 @@
+{
+  "name": "03 - PaisaBasket Order Status Automation",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "webhook-order-status",
+      "name": "Order Status Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 260],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-status",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "verify-and-sign",
+      "name": "Verify Inbound HMAC & Sign Order Lookup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 260],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst orderId = $json.body?.payload?.orderId;\nif (!orderId) throw new Error('Missing orderId');\nconst ts = String(Math.floor(Date.now() / 1000));\nconst sig = 'v1=' + crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${ts}.${orderId}`).digest('hex');\nreturn [{ json: { orderId, eventId: $json.body.eventId, eventType: $json.body.eventType, ts, sig } }];"
+      }
+    },
+    {
+      "id": "fetch-authoritative-order",
+      "name": "GET Authoritative Order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 260],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.PAISABASKET_BASE_URL }}/api/automation/n8n/orders/{{ $json.orderId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-PaisaBasket-Timestamp", "value": "={{ $json.ts }}" },
+            { "name": "X-PaisaBasket-Signature", "value": "={{ $json.sig }}" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sign-callback",
+      "name": "Sign Callback Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 260],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst ts = String(Math.floor(Date.now() / 1000));\nconst executionId = `order-sync:${$execution.id}`;\nconst body = JSON.stringify({\n  executionId,\n  workflowName: 'order_status_automation',\n  triggerType: 'webhook',\n  status: 'succeeded',\n  eventId: $('Verify Inbound HMAC & Sign Order Lookup').item.json.eventId,\n  summary: { orderNumber: $json.order?.orderNumber, status: $json.order?.status }\n});\nconst sig = 'v1=' + crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { ts, sig, executionId, body } }];"
+      }
+    },
+    {
+      "id": "post-callback",
+      "name": "POST /api/automation/n8n/callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 260],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PAISABASKET_BASE_URL }}/api/automation/n8n/callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "X-PaisaBasket-Timestamp", "value": "={{ $json.ts }}" },
+            { "name": "X-PaisaBasket-Signature", "value": "={{ $json.sig }}" },
+            { "name": "X-PaisaBasket-Idempotency-Key", "value": "={{ $json.executionId }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      }
+    }
+  ],
+  "connections": {
+    "Order Status Webhook": {
+      "main": [[{ "node": "Verify Inbound HMAC & Sign Order Lookup", "type": "main", "index": 0 }]]
+    },
+    "Verify Inbound HMAC & Sign Order Lookup": {
+      "main": [[{ "node": "GET Authoritative Order", "type": "main", "index": 0 }]]
+    },
+    "GET Authoritative Order": {
+      "main": [[{ "node": "Sign Callback Payload", "type": "main", "index": 0 }]]
+    },
+    "Sign Callback Payload": {
+      "main": [[{ "node": "POST /api/automation/n8n/callback", "type": "main", "index": 0 }]]
+    }
+  }
+}

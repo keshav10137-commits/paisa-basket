@@ -1,0 +1,43 @@
+{
+  "name": "paisa-basket",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "security:audit": "npm audit --omit=dev --audit-level=high"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "@react-three/fiber": "^9.8.1",
+    "@sentry/nextjs": "^11.28.0",
+    "@supabase/server": "^1.10.0",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.117.3",
+    "@types/three": "^0.186.0",
+    "html5-qrcode": "^2.3.8",
+    "motion": "^15.0.2",
+    "next": "^16.4.6",
+    "postgres": "^4.3.0",
+    "posthog-js": "^1.467.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.0.0",
+    "prisma": "^6.19.3",
+    "supabase": "2.120.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

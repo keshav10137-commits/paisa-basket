@@ -1,0 +1,13 @@
+.env*
+.git/
+.next/
+.agents/
+.venv/
+*.tsbuildinfo
+node_modules/
+/supabase/
+**/*.test.ts
+**/*.test.tsx
+public/upi-qr-code.png
+run_groq.py
+requirements.txt

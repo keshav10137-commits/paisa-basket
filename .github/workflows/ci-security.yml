@@ -1,0 +1,64 @@
+name: PaisaBasket Security & Quality Gates
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  quality-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: ESLint check
+        run: npm run lint
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Vitest unit, API, and OWASP security tests
+        run: npm test
+
+      - name: Dependency vulnerability audit (production)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Secret scanning (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build production app
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://example.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'pk_ci_placeholder' }}
+
+      - name: Install Playwright browsers & run E2E tests
+        run: |
+          npx playwright install chromium --with-deps
+          npm run test:e2e
+
+      - name: Start server for OWASP ZAP baseline scan
+        run: |
+          nohup npm run start -- -p 3000 > /tmp/next.log 2>&1 &
+          npx wait-on http://127.0.0.1:3000 --timeout 30000
+
+      - name: OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: "http://127.0.0.1:3000"
+          fail_action: true

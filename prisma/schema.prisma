@@ -1,0 +1,254 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model GroceryCart {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String            @unique @map("user_id") @db.Uuid
+  retailerId   String            @map("retailer_id")
+  retailerName String            @map("retailer_name")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items        GroceryCartItem[]
+
+  @@map("grocery_carts")
+}
+
+model GroceryCartItem {
+  id                   String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cartId               String      @map("cart_id") @db.Uuid
+  productId            String      @map("product_id")
+  offerId              String      @map("offer_id")
+  productName          String      @map("product_name")
+  unit                 String
+  packageQuantity      Int         @map("package_quantity")
+  quantity             Int
+  savedUnitPricePaise  Int         @map("saved_unit_price_paise")
+  imageUrl             String?     @map("image_url")
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  cart                 GroceryCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, offerId])
+  @@index([cartId])
+  @@map("grocery_cart_items")
+}
+
+model GroceryOrder {
+  id                  String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderNumber         String                     @unique @map("order_number")
+  userId              String                     @map("user_id") @db.Uuid
+  idempotencyKey      String                     @map("idempotency_key")
+  retailerId          String                     @map("retailer_id")
+  retailerName        String                     @map("retailer_name")
+  status              String
+  paymentMethod       String                     @map("payment_method")
+  paymentStatus       String                     @default("pending") @map("payment_status")
+  paymentReference    String?                    @map("payment_reference")
+  subtotalPaise       Int                        @map("subtotal_paise")
+  discountPaise       Int                        @default(0) @map("discount_paise")
+  deliveryFeePaise    Int                        @default(0) @map("delivery_fee_paise")
+  totalPaise          Int                        @map("total_paise")
+  appliedDiscountId   String?                    @map("applied_discount_id")
+  customerName        String                     @map("customer_name")
+  customerEmail       String                     @map("customer_email")
+  customerPhone       String                     @map("customer_phone")
+  deliveryAddress     Json                       @map("delivery_address")
+  notes               String?
+  confirmedByUserAt   DateTime                   @map("confirmed_by_user_at") @db.Timestamptz(6)
+  cancelledAt         DateTime?                  @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason  String?                    @map("cancellation_reason")
+  createdAt           DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items               GroceryOrderItem[]
+  statusHistory       GroceryOrderStatusHistory[]
+  emails              EmailOutbox[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("grocery_orders")
+}
+
+model GroceryOrderItem {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId         String       @map("order_id") @db.Uuid
+  productId       String       @map("product_id")
+  offerId         String       @map("offer_id")
+  productName     String       @map("product_name")
+  unit            String
+  packageQuantity Int          @map("package_quantity")
+  quantity        Int
+  unitPricePaise  Int          @map("unit_price_paise")
+  lineTotalPaise  Int          @map("line_total_paise")
+  imageUrl        String?      @map("image_url")
+  order           GroceryOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("grocery_order_items")
+}
+
+model GroceryOrderStatusHistory {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  status     String
+  note       String?
+  recordedAt DateTime     @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  order      GroceryOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, recordedAt(sort: Desc)])
+  @@map("grocery_order_status_history")
+}
+
+model EmailOutbox {
+  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  orderId           String       @map("order_id") @db.Uuid
+  emailType         String       @map("email_type")
+  idempotencyKey    String       @unique @map("idempotency_key")
+  recipientEmail    String       @map("recipient_email")
+  subject           String
+  payload           Json         @default("{}")
+  status            String       @default("pending")
+  attempts          Int          @default(0)
+  maxAttempts       Int          @default(3) @map("max_attempts")
+  providerMessageId String?      @map("provider_message_id")
+  lastError         String?      @map("last_error")
+  nextRetryAt       DateTime?    @map("next_retry_at") @db.Timestamptz(6)
+  sentAt            DateTime?    @map("sent_at") @db.Timestamptz(6)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  order             GroceryOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt(sort: Desc)])
+  @@index([status, nextRetryAt])
+  @@map("email_outbox")
+}
+
+model ProductPriceHistory {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId          String   @map("product_id")
+  offerId            String   @map("offer_id")
+  retailerId         String   @map("retailer_id")
+  retailerName       String   @map("retailer_name")
+  productName        String   @map("product_name")
+  category           String?
+  pricePaise         Int      @map("price_paise")
+  previousPricePaise Int?     @map("previous_price_paise")
+  priceDeltaPaise    Int      @default(0) @map("price_delta_paise")
+  available          Boolean  @default(true)
+  source             String   @default("catalog")
+  recordedAt         DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  @@index([offerId, recordedAt(sort: Desc)])
+  @@index([productId, retailerId, recordedAt(sort: Desc)])
+  @@map("product_price_history")
+}
+
+model ProductPriceAlert {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  productId        String    @map("product_id")
+  offerId          String?   @map("offer_id")
+  retailerId       String?   @map("retailer_id")
+  productName      String    @map("product_name")
+  targetPricePaise Int       @map("target_price_paise")
+  emailEnabled     Boolean   @default(true) @map("email_enabled")
+  recipientEmail   String    @map("recipient_email")
+  status           String    @default("active")
+  lastTriggeredAt  DateTime? @map("last_triggered_at") @db.Timestamptz(6)
+  expiresAt        DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, productId])
+  @@index([status, productId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("product_price_alerts")
+}
+
+model AutomationEvent {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId      String    @unique @map("event_id")
+  eventType    String    @map("event_type")
+  userId       String?   @map("user_id") @db.Uuid
+  orderId      String?   @map("order_id") @db.Uuid
+  status       String    @default("pending")
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(3) @map("max_attempts")
+  payload      Json      @default("{}")
+  lastError    String?   @map("last_error")
+  dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([orderId])
+  @@map("automation_events")
+}
+
+model NotificationLog {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String?   @map("user_id") @db.Uuid
+  alertId           String?   @map("alert_id") @db.Uuid
+  orderId           String?   @map("order_id") @db.Uuid
+  channel           String    @default("email")
+  notificationType  String    @map("notification_type")
+  dedupeKey         String    @unique @map("dedupe_key")
+  recipientEmail    String    @map("recipient_email")
+  subject           String
+  status            String    @default("pending")
+  attempts          Int       @default(0)
+  providerMessageId String?   @map("provider_message_id")
+  lastError         String?   @map("last_error")
+  nextRetryAt       DateTime? @map("next_retry_at") @db.Timestamptz(6)
+  sentAt            DateTime? @map("sent_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([status, nextRetryAt])
+  @@map("notification_logs")
+}
+
+model WorkflowExecutionLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  executionId  String   @unique @map("execution_id")
+  workflowName String   @map("workflow_name")
+  triggerType  String   @default("webhook") @map("trigger_type")
+  status       String
+  durationMs   Int?     @map("duration_ms")
+  summary      Json?
+  errorMessage String?  @map("error_message")
+  executedAt   DateTime @default(now()) @map("executed_at") @db.Timestamptz(6)
+
+  @@index([workflowName, executedAt(sort: Desc)])
+  @@map("workflow_execution_logs")
+}
+
+model PriceMonitoringRecord {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId          String    @map("product_id")
+  retailerId         String    @map("retailer_id")
+  retailerName       String    @map("retailer_name")
+  productName        String    @map("product_name")
+  latestPricePaise   Int       @map("latest_price_paise")
+  previousPricePaise Int?      @map("previous_price_paise")
+  lowestPricePaise   Int       @map("lowest_price_paise")
+  targetPricePaise   Int?      @map("target_price_paise")
+  available          Boolean   @default(true)
+  lastEventId        String    @map("last_event_id")
+  lastCheckedAt      DateTime  @default(now()) @map("last_checked_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([productId, retailerId])
+  @@index([lastCheckedAt(sort: Desc)])
+  @@map("price_monitoring_records")
+}

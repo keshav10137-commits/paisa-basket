@@ -1,0 +1,61 @@
+{
+  "name": "05 - PaisaBasket Background Maintenance",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "daily-cron",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 260],
+      "parameters": {
+        "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] }
+      }
+    },
+    {
+      "id": "sign-maintenance",
+      "name": "Sign Maintenance Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 260],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst ts = String(Math.floor(Date.now() / 1000));\nconst executionId = `maintenance:${$execution.id}`;\nconst body = JSON.stringify({ executionId });\nconst sig = 'v1=' + crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { ts, sig, executionId, body } }];"
+      }
+    },
+    {
+      "id": "http-maintenance",
+      "name": "POST /api/automation/n8n/maintenance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 260],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PAISABASKET_BASE_URL }}/api/automation/n8n/maintenance",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "X-PaisaBasket-Timestamp", "value": "={{ $json.ts }}" },
+            { "name": "X-PaisaBasket-Signature", "value": "={{ $json.sig }}" },
+            { "name": "X-PaisaBasket-Idempotency-Key", "value": "={{ $json.executionId }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      }
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [[{ "node": "Sign Maintenance Request", "type": "main", "index": 0 }]]
+    },
+    "Sign Maintenance Request": {
+      "main": [[{ "node": "POST /api/automation/n8n/maintenance", "type": "main", "index": 0 }]]
+    }
+  }
+}

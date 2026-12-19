@@ -1,0 +1,61 @@
+{
+  "name": "02 - PaisaBasket Price Drop Alerts",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "schedule-trigger",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 260],
+      "parameters": {
+        "rule": { "interval": [{ "field": "minutes", "minutesInterval": 15 }] }
+      }
+    },
+    {
+      "id": "sign-alerts",
+      "name": "Sign Price Alerts Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 260],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst ts = String(Math.floor(Date.now() / 1000));\nconst executionId = `price-alerts:${$execution.id}`;\nconst body = JSON.stringify({ executionId });\nconst sig = 'v1=' + crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { ts, sig, executionId, body } }];"
+      }
+    },
+    {
+      "id": "http-price-alerts",
+      "name": "POST /api/automation/n8n/price-alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 260],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PAISABASKET_BASE_URL }}/api/automation/n8n/price-alerts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "X-PaisaBasket-Timestamp", "value": "={{ $json.ts }}" },
+            { "name": "X-PaisaBasket-Signature", "value": "={{ $json.sig }}" },
+            { "name": "X-PaisaBasket-Idempotency-Key", "value": "={{ $json.executionId }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [[{ "node": "Sign Price Alerts Request", "type": "main", "index": 0 }]]
+    },
+    "Sign Price Alerts Request": {
+      "main": [[{ "node": "POST /api/automation/n8n/price-alerts", "type": "main", "index": 0 }]]
+    }
+  }
+}

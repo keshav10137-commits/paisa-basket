@@ -1,0 +1,336 @@
+{
+  "name": "01 - PaisaBasket Grocery Price Monitoring",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "webhook-price-event",
+      "name": "Webhook Trigger (Header Auth)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 280],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "paisabasket-header-auth",
+          "name": "PaisaBasket Webhook Header Auth"
+        }
+      },
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "price-monitoring-event",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "validate-payload",
+      "name": "Validate Price-Event Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [380, 280],
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nconst errors = [];\nconst eventId = typeof body.event_id === 'string' ? body.event_id.trim() : '';\nconst productId = typeof body.product_id === 'string' ? body.product_id.trim() : '';\nconst productName = typeof body.product_name === 'string' ? body.product_name.trim() : '';\nconst retailerId = typeof body.retailer_id === 'string' ? body.retailer_id.trim() : '';\nconst retailerName = typeof body.retailer_name === 'string' ? body.retailer_name.trim() : '';\nconst pricePaise = body.price_paise;\nconst targetPricePaise = body.target_price_paise ?? null;\nconst recipientEmail = typeof body.recipient_email === 'string' ? body.recipient_email.trim().toLowerCase() : null;\nif (eventId.length < 4) errors.push('event_id is required (min 4 chars)');\nif (!productId) errors.push('product_id is required');\nif (!productName) errors.push('product_name is required');\nif (!retailerId) errors.push('retailer_id is required');\nif (!retailerName) errors.push('retailer_name is required');\nif (typeof pricePaise !== 'number' || !Number.isInteger(pricePaise) || pricePaise < 0) errors.push('price_paise must be a non-negative integer');\nif (targetPricePaise !== null && (typeof targetPricePaise !== 'number' || !Number.isInteger(targetPricePaise) || targetPricePaise <= 0)) errors.push('target_price_paise must be a positive integer');\nif (recipientEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientEmail)) errors.push('recipient_email must be valid');\nif (errors.length > 0) {\n  return [{ json: { valid: false, statusCode: 400, errors } }];\n}\nconst available = body.available !== false;\nconst thresholdReached = available && Boolean(recipientEmail) && (targetPricePaise === null || pricePaise <= targetPricePaise);\nreturn [{ json: { valid: true, event_id: eventId, product_id: productId, offer_id: body.offer_id || `${retailerId}-${productId}`, product_name: productName, retailer_id: retailerId, retailer_name: retailerName, category: body.category || null, price_paise: pricePaise, target_price_paise: targetPricePaise, available, recipient_email: recipientEmail, threshold_reached: thresholdReached, source: body.source || 'n8n_webhook' } }];"
+      }
+    },
+    {
+      "id": "if-valid",
+      "name": "Payload Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [600, 280],
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.valid }}", "value2": true }]
+        }
+      }
+    },
+    {
+      "id": "respond-invalid",
+      "name": "Respond 400 Malformed Event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [600, 480],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: { code: 'INVALID_PRICE_EVENT', details: $json.errors } }) }}",
+        "options": { "responseCode": 400 }
+      }
+    },
+    {
+      "id": "check-duplicate-event",
+      "name": "Duplicate Event Detection (event_id)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [820, 200],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/automation_events?event_id=eq.{{ encodeURIComponent($json.event_id) }}&select=event_id,status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "if-duplicate",
+      "name": "Already Processed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1040, 200],
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ Boolean($json.event_id) }}", "value2": true }]
+        }
+      }
+    },
+    {
+      "id": "respond-duplicate",
+      "name": "Respond 200 Duplicate Skipped",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1040, 40],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'duplicate', duplicate: true, event_id: $('Validate Price-Event Payload').item.json.event_id }) }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "record-automation-event",
+      "name": "Record Automation Event (Idempotent)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1260, 240],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/automation_events?on_conflict=event_id",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Prefer", "value": "resolution=ignore-duplicates" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event_id: $('Validate Price-Event Payload').item.json.event_id, event_type: 'price.monitoring_event', status: 'completed', attempts: 1, payload: $('Validate Price-Event Payload').item.json }) }}"
+      }
+    },
+    {
+      "id": "persist-price-history",
+      "name": "Persist Price History (Supabase)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1480, 240],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/product_price_history",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ product_id: $('Validate Price-Event Payload').item.json.product_id, offer_id: $('Validate Price-Event Payload').item.json.offer_id, retailer_id: $('Validate Price-Event Payload').item.json.retailer_id, retailer_name: $('Validate Price-Event Payload').item.json.retailer_name, product_name: $('Validate Price-Event Payload').item.json.product_name, category: $('Validate Price-Event Payload').item.json.category, price_paise: $('Validate Price-Event Payload').item.json.price_paise, available: $('Validate Price-Event Payload').item.json.available, source: $('Validate Price-Event Payload').item.json.source }) }}"
+      }
+    },
+    {
+      "id": "upsert-monitoring-record",
+      "name": "Upsert Monitoring Record (Supabase)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1700, 240],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/price_monitoring_records?on_conflict=product_id,retailer_id",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Prefer", "value": "resolution=merge-duplicates" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ product_id: $('Validate Price-Event Payload').item.json.product_id, retailer_id: $('Validate Price-Event Payload').item.json.retailer_id, retailer_name: $('Validate Price-Event Payload').item.json.retailer_name, product_name: $('Validate Price-Event Payload').item.json.product_name, latest_price_paise: $('Validate Price-Event Payload').item.json.price_paise, lowest_price_paise: $('Validate Price-Event Payload').item.json.price_paise, target_price_paise: $('Validate Price-Event Payload').item.json.target_price_paise, available: $('Validate Price-Event Payload').item.json.available, last_event_id: $('Validate Price-Event Payload').item.json.event_id }) }}"
+      }
+    },
+    {
+      "id": "if-threshold-reached",
+      "name": "Threshold Reached & Recipient?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1920, 240],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ $('Validate Price-Event Payload').item.json.threshold_reached }}", "value2": true }
+          ]
+        }
+      }
+    },
+    {
+      "id": "respond-no-alert",
+      "name": "Respond 200 OK (No Alert Needed)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1920, 440],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', email_sent: false, event_id: $('Validate Price-Event Payload').item.json.event_id }) }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "send-email-resend",
+      "name": "Send Email via Resend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2140, 180],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "resend-api-header-auth",
+          "name": "Resend API Key"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "Idempotency-Key", "value": "=price_event:{{ $('Validate Price-Event Payload').item.json.event_id }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: 'PaisaBasket <onboarding@resend.dev>', to: [$('Validate Price-Event Payload').item.json.recipient_email], subject: `Price Drop Alert: ${$('Validate Price-Event Payload').item.json.product_name} is now ₹${($('Validate Price-Event Payload').item.json.price_paise / 100).toFixed(2)}`, html: `<p><strong>${$('Validate Price-Event Payload').item.json.product_name}</strong> at <strong>${$('Validate Price-Event Payload').item.json.retailer_name}</strong> is now <strong>₹${($('Validate Price-Event Payload').item.json.price_paise / 100).toFixed(2)}</strong>.</p>` }) }}"
+      }
+    },
+    {
+      "id": "log-sent-notification",
+      "name": "Log Sent Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2380, 100],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/notification_logs?on_conflict=dedupe_key",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Prefer", "value": "resolution=merge-duplicates" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ notification_type: 'price_drop_alert', dedupe_key: `price_event:${$('Validate Price-Event Payload').item.json.event_id}`, recipient_email: $('Validate Price-Event Payload').item.json.recipient_email, subject: `Price Drop Alert: ${$('Validate Price-Event Payload').item.json.product_name}`, status: 'sent', attempts: 1, provider_message_id: $json.id || null, sent_at: new Date().toISOString() }) }}"
+      }
+    },
+    {
+      "id": "log-failed-notification",
+      "name": "Log Failed Notification & Retry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2380, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/notification_logs?on_conflict=dedupe_key",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Prefer", "value": "resolution=merge-duplicates" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ notification_type: 'price_drop_alert', dedupe_key: `price_event:${$('Validate Price-Event Payload').item.json.event_id}`, recipient_email: $('Validate Price-Event Payload').item.json.recipient_email, subject: `Price Drop Alert: ${$('Validate Price-Event Payload').item.json.product_name}`, status: 'failed', attempts: 1, last_error: $json.error?.message || 'Resend delivery failed', next_retry_at: new Date(Date.now() + 60000).toISOString() }) }}"
+      }
+    },
+    {
+      "id": "respond-success",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2620, 180],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'processed', email_sent: true, event_id: $('Validate Price-Event Payload').item.json.event_id }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (Header Auth)": {
+      "main": [[{ "node": "Validate Price-Event Payload", "type": "main", "index": 0 }]]
+    },
+    "Validate Price-Event Payload": {
+      "main": [[{ "node": "Payload Valid?", "type": "main", "index": 0 }]]
+    },
+    "Payload Valid?": {
+      "main": [
+        [{ "node": "Duplicate Event Detection (event_id)", "type": "main", "index": 0 }],
+        [{ "node": "Respond 400 Malformed Event", "type": "main", "index": 0 }]
+      ]
+    },
+    "Duplicate Event Detection (event_id)": {
+      "main": [[{ "node": "Already Processed?", "type": "main", "index": 0 }]]
+    },
+    "Already Processed?": {
+      "main": [
+        [{ "node": "Respond 200 Duplicate Skipped", "type": "main", "index": 0 }],
+        [{ "node": "Record Automation Event (Idempotent)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Record Automation Event (Idempotent)": {
+      "main": [[{ "node": "Persist Price History (Supabase)", "type": "main", "index": 0 }]]
+    },
+    "Persist Price History (Supabase)": {
+      "main": [[{ "node": "Upsert Monitoring Record (Supabase)", "type": "main", "index": 0 }]]
+    },
+    "Upsert Monitoring Record (Supabase)": {
+      "main": [[{ "node": "Threshold Reached & Recipient?", "type": "main", "index": 0 }]]
+    },
+    "Threshold Reached & Recipient?": {
+      "main": [
+        [{ "node": "Send Email via Resend", "type": "main", "index": 0 }],
+        [{ "node": "Respond 200 OK (No Alert Needed)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send Email via Resend": {
+      "main": [
+        [{ "node": "Log Sent Notification", "type": "main", "index": 0 }],
+        [{ "node": "Log Failed Notification & Retry", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log Sent Notification": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    },
+    "Log Failed Notification & Retry": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "name": "04 - PaisaBasket Resend Email Automation",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "webhook-email-trigger",
+      "name": "Email Dispatch Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 260],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "resend-notification",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "send-resend",
+      "name": "Resend Official REST API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 260],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.RESEND_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "Idempotency-Key", "value": "={{ $json.body.dedupeKey }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $env.RESEND_FROM_EMAIL, to: [$json.body.recipientEmail], subject: $json.body.subject, html: $json.body.html, text: $json.body.text }) }}"
+      }
+    },
+    {
+      "id": "sign-callback",
+      "name": "Sign Delivery Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [740, 260],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst ts = String(Math.floor(Date.now() / 1000));\nconst executionId = `resend:${$execution.id}`;\nconst body = JSON.stringify({\n  executionId,\n  workflowName: 'resend_email_automation',\n  triggerType: 'webhook',\n  status: $json.id ? 'succeeded' : 'failed',\n  summary: { providerMessageId: $json.id || null }\n});\nconst sig = 'v1=' + crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { ts, sig, executionId, body } }];"
+      }
+    },
+    {
+      "id": "report-delivery",
+      "name": "POST /api/automation/n8n/callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 260],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PAISABASKET_BASE_URL }}/api/automation/n8n/callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "X-PaisaBasket-Timestamp", "value": "={{ $json.ts }}" },
+            { "name": "X-PaisaBasket-Signature", "value": "={{ $json.sig }}" },
+            { "name": "X-PaisaBasket-Idempotency-Key", "value": "={{ $json.executionId }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      }
+    }
+  ],
+  "connections": {
+    "Email Dispatch Webhook": {
+      "main": [[{ "node": "Resend Official REST API", "type": "main", "index": 0 }]]
+    },
+    "Resend Official REST API": {
+      "main": [[{ "node": "Sign Delivery Callback", "type": "main", "index": 0 }]]
+    },
+    "Sign Delivery Callback": {
+      "main": [[{ "node": "POST /api/automation/n8n/callback", "type": "main", "index": 0 }]]
+    }
+  }
+}
